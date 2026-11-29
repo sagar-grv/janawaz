@@ -1,7 +1,9 @@
 /* JanAwaz voice-first civic complaint prototype (demo).
    Voice: Web Speech API. Typed fallback always available.
    Backend is a clearly labeled demo municipal backend; references are DEMO- numbers.
-   The demo collects no names or phone numbers; fictional input only. */
+   The demo collects no names or phone numbers; fictional input only.
+   v2 UI: conversation thread, progress tracker, one-tap category start,
+   on-device complaint history (localStorage refs only), copy-reference. */
 "use strict";
 
 const STRINGS = {
@@ -36,7 +38,16 @@ const STRINGS = {
     cat_water: "पानी", cat_street_light: "स्ट्रीट लाइट", cat_sanitation: "सफाई",
     heard_prefix: "सुना: ",
     footer: "JanAwaz प्रोटोटाइप डेमो। सारा नमूना डेटा काल्पनिक है।",
-    network_error: "सर्वर से संपर्क नहीं हो पाया। कृपया दोबारा कोशिश करिए।"
+    network_error: "सर्वर से संपर्क नहीं हो पाया। कृपया दोबारा कोशिश करिए।",
+    quick_intro: "एक टैप में शुरू करें:",
+    q_water: "पानी की समस्या है",
+    q_street_light: "स्ट्रीट लाइट खराब है",
+    q_sanitation: "कचरा नहीं उठाया गया",
+    mine_btn: "मेरी शिकायतें",
+    mine_heading: "इस डिवाइस से दर्ज शिकायतें (डेमो)",
+    mine_empty: "इस डिवाइस से अभी कोई शिकायत दर्ज नहीं।",
+    copy_btn: "कॉपी करें",
+    copied: "कॉपी हो गई"
   },
   mr: {
     tagline: "बोलून नागरी तक्रार नोंदवा",
@@ -69,7 +80,16 @@ const STRINGS = {
     cat_water: "पाणी", cat_street_light: "स्ट्रीट लाइट", cat_sanitation: "स्वच्छता",
     heard_prefix: "ऐकले: ",
     footer: "JanAwaz प्रोटोटाइप डेमो. सर्व नमुना डेटा काल्पनिक आहे.",
-    network_error: "सर्व्हरशी संपर्क झाला नाही. कृपया पुन्हा प्रयत्न करा."
+    network_error: "सर्व्हरशी संपर्क झाला नाही. कृपया पुन्हा प्रयत्न करा.",
+    quick_intro: "एका टॅपने सुरू करा:",
+    q_water: "पाण्याची समस्या आहे",
+    q_street_light: "स्ट्रीट लाइट बंद आहे",
+    q_sanitation: "कचरा उचलला नाही",
+    mine_btn: "माझ्या तक्रारी",
+    mine_heading: "या उपकरणावरून नोंदवलेल्या तक्रारी (डेमो)",
+    mine_empty: "या उपकरणावरून अजून तक्रार नोंदवली गेली नाही.",
+    copy_btn: "कॉपी करा",
+    copied: "कॉपी झाली"
   },
   en: {
     tagline: "File a civic complaint by speaking",
@@ -102,7 +122,16 @@ const STRINGS = {
     cat_water: "Water", cat_street_light: "Street light", cat_sanitation: "Sanitation",
     heard_prefix: "Heard: ",
     footer: "JanAwaz prototype demo. All sample data is fictional.",
-    network_error: "Could not reach the server. Please try again."
+    network_error: "Could not reach the server. Please try again.",
+    quick_intro: "Start with one tap:",
+    q_water: "There is a water problem",
+    q_street_light: "The street light is broken",
+    q_sanitation: "Garbage has not been collected",
+    mine_btn: "My complaints",
+    mine_heading: "Filed from this device (demo)",
+    mine_empty: "No complaints filed from this device yet.",
+    copy_btn: "Copy",
+    copied: "Copied"
   }
 };
 
@@ -138,20 +167,42 @@ function applyStaticStrings() {
   $("lang-label").textContent = S("lang_label");
   $("type-toggle").textContent = S("type_btn");
   $("status-btn").textContent = S("status_btn");
+  $("mine-btn").textContent = S("mine_btn");
+  $("mine-heading").textContent = S("mine_heading");
   $("typed-label").textContent = S("typed_label");
   $("typed-send").textContent = S("typed_send");
   $("confirm-heading").textContent = S("confirm_heading");
   $("confirm-yes").textContent = S("yes_btn");
   $("confirm-no").textContent = S("no_btn");
   $("footer-note").textContent = S("footer");
+  $("copy-ref").textContent = S("copy_btn");
+  $("quick-intro").textContent = S("quick_intro");
+  document.querySelectorAll("#quick .chip").forEach(ch => {
+    ch.textContent = S("q_" + ch.dataset.seed);
+  });
+  $("pg-problem").textContent = S("l_problem");
+  $("pg-category").textContent = S("l_category");
+  $("pg-place").textContent = S("l_place");
+  $("pg-duration").textContent = S("l_duration");
 }
 
-function say(text) {
-  $("status-line").textContent = text;
+/* ---------- conversation thread ---------- */
+
+function addBubble(text, who) {
+  const div = document.createElement("div");
+  div.className = "bubble " + who;
+  div.textContent = text;
+  $("thread").appendChild(div);
+  div.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function say(text, speakAs) {
+  $("status-line").textContent = text;   // screen-reader live region
+  addBubble(text, "bot");
   if (!("speechSynthesis" in window)) return;
   try {
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
+    const u = new SpeechSynthesisUtterance(speakAs || text);
     u.lang = SPEECH_LANG[state.lang];
     const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith(SPEECH_LANG[state.lang].slice(0, 2)));
     if (v) u.voice = v;
@@ -161,6 +212,69 @@ function say(text) {
 
 function show(id) { $(id).classList.remove("hidden"); }
 function hide(id) { $(id).classList.add("hidden"); }
+
+/* ---------- progress tracker ---------- */
+
+function markProgress(field) {
+  const li = document.querySelector('#progress li[data-field="' + field + '"]');
+  if (li) li.classList.add("done");
+}
+function resetProgress() {
+  document.querySelectorAll("#progress li").forEach(li => li.classList.remove("done"));
+}
+
+/* ---------- on-device complaint history ---------- */
+
+function getMyRefs() {
+  try { return JSON.parse(localStorage.getItem("janawaz_refs") || "[]"); }
+  catch (e) { return []; }
+}
+function rememberRef(ref, category) {
+  try {
+    const list = getMyRefs();
+    if (!list.some(e => e.ref === ref)) {
+      list.unshift({ ref, category, saved_at: new Date().toISOString() });
+      localStorage.setItem("janawaz_refs", JSON.stringify(list.slice(0, 20)));
+    }
+  } catch (e) { /* storage unavailable: history simply not kept */ }
+}
+async function renderMine() {
+  const ul = $("mine-list");
+  ul.innerHTML = "";
+  const list = getMyRefs();
+  if (!list.length) {
+    const li = document.createElement("li");
+    li.className = "m-empty";
+    li.textContent = S("mine_empty");
+    ul.appendChild(li);
+    return;
+  }
+  for (const entry of list) {
+    const li = document.createElement("li");
+    const r = document.createElement("span");
+    r.className = "m-ref";
+    r.textContent = entry.ref;
+    const st = document.createElement("span");
+    st.className = "m-status";
+    st.textContent = S("cat_" + entry.category) + " · …";
+    li.appendChild(r);
+    li.appendChild(st);
+    ul.appendChild(li);
+    try {
+      const res = await fetch("/api/complaints/" + encodeURIComponent(entry.ref));
+      if (res.ok) {
+        const data = await res.json();
+        st.textContent = S("cat_" + entry.category) + " · " + data.status;
+      } else {
+        st.textContent = S("cat_" + entry.category);
+      }
+    } catch (e) {
+      st.textContent = S("cat_" + entry.category);
+    }
+  }
+}
+
+/* ---------- flow ---------- */
 
 function detectCategory(text) {
   const t = " " + text.toLowerCase() + " ";
@@ -190,8 +304,13 @@ function extractRef(text) {
   return m2 ? "DEMO-2026-" + m2[1] : null;
 }
 
+function updateQuickVisibility() {
+  if (state.step === "greet" || state.step === "done") show("quick");
+  else hide("quick");
+}
+
 function advance(text) {
-  $("heard").textContent = S("heard_prefix") + text;
+  addBubble(text, "user");
   state.retries = 0;
 
   if (state.step === "await_ref") {
@@ -205,26 +324,32 @@ function advance(text) {
     if (isStatusQuery(text)) { beginStatusFlow(); return; }
     if (state.step === "done") { state.step = "greet"; }
     state.draft = {};
+    resetProgress();
     state.step = "desc";
+    updateQuickVisibility();
   }
 
   switch (state.step) {
     case "desc": {
       const cat = detectCategory(text);
-      if (!cat) { say(S("out_of_scope")); state.step = "greet"; return; }
+      if (!cat) { say(S("out_of_scope")); state.step = "greet"; updateQuickVisibility(); return; }
       state.draft.description = text;
       state.draft.category = cat;
+      markProgress("description");
+      markProgress("category");
       state.step = "location";
       say(S("ask_location"));
       break;
     }
     case "location":
       state.draft.location = text;
+      markProgress("location");
       state.step = "duration";
       say(S("ask_duration"));
       break;
     case "duration":
       state.draft.duration = text;
+      markProgress("duration");
       showConfirm();
       break;
     case "confirm":
@@ -247,6 +372,7 @@ function showConfirm() {
     "<dt>" + S("l_place") + "</dt><dd>" + escapeHtml(d.location) + "</dd>" +
     "<dt>" + S("l_duration") + "</dt><dd>" + escapeHtml(d.duration) + "</dd>";
   show("confirm-panel");
+  $("confirm-panel").scrollIntoView({ block: "nearest", behavior: "smooth" });
   say(S("confirm_question"));
 }
 
@@ -282,14 +408,19 @@ async function submitComplaint() {
 
 function onFiled(data) {
   state.lastRef = data.ref;
-  localStorage.setItem("janawaz_last_ref", data.ref);
+  try { localStorage.setItem("janawaz_last_ref", data.ref); } catch (e) {}
+  rememberRef(data.ref, state.draft.category);
   $("result-heading").textContent = S("filed");
   $("result-ref").textContent = data.ref;
   $("result-note").textContent = S("demo_note");
+  $("copy-ref").textContent = S("copy_btn");
   show("result-panel");
+  $("result-panel").scrollIntoView({ block: "nearest", behavior: "smooth" });
   const spoken = data.ref.split("").join(" ");
-  say(S("filed") + " " + spoken + ". " + S("demo_note"));
+  say(S("filed") + " " + data.ref + ". " + S("demo_note"),
+      S("filed") + " " + spoken + ". " + S("demo_note"));
   state.step = "done";
+  updateQuickVisibility();
 }
 
 function queueOffline(payload) {
@@ -303,6 +434,7 @@ function queueOffline(payload) {
 function beginStatusFlow() {
   if (state.lastRef) { fetchStatus(state.lastRef); return; }
   state.step = "await_ref";
+  updateQuickVisibility();
   say(S("ask_ref"));
 }
 
@@ -315,18 +447,23 @@ async function fetchStatus(ref) {
     $("track-heading").textContent = ref;
     $("track-status").textContent = S("status_prefix") + " " + data.status + ". " + S("demo_note");
     show("track-panel");
+    $("track-panel").scrollIntoView({ block: "nearest", behavior: "smooth" });
     say(S("status_prefix") + " " + data.status);
     state.step = "done";
+    updateQuickVisibility();
   } catch (e) {
     say(S("network_error"));
     state.step = "done";
+    updateQuickVisibility();
   }
 }
 
 function resetToStart(silent) {
   state.step = "greet";
   state.draft = {};
+  resetProgress();
   hide("confirm-panel");
+  updateQuickVisibility();
   if (!silent) say(S("greet"));
 }
 
@@ -400,8 +537,33 @@ $("type-toggle").addEventListener("click", () => {
   $("typed-input").focus();
 });
 $("status-btn").addEventListener("click", beginStatusFlow);
+$("mine-btn").addEventListener("click", () => {
+  $("mine-panel").classList.toggle("hidden");
+  if (!$("mine-panel").classList.contains("hidden")) {
+    renderMine();
+    $("mine-panel").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+});
 $("confirm-yes").addEventListener("click", submitComplaint);
 $("confirm-no").addEventListener("click", () => { resetToStart(true); say(S("cancelled")); });
+$("copy-ref").addEventListener("click", async () => {
+  const ref = state.lastRef || $("result-ref").textContent;
+  try {
+    await navigator.clipboard.writeText(ref);
+    $("copy-ref").textContent = S("copied");
+  } catch (e) {
+    const r = document.createRange();
+    r.selectNodeContents($("result-ref"));
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+    try { document.execCommand("copy"); $("copy-ref").textContent = S("copied"); } catch (e2) {}
+    sel.removeAllRanges();
+  }
+});
+document.querySelectorAll("#quick .chip").forEach(ch => {
+  ch.addEventListener("click", () => advance(S("q_" + ch.dataset.seed)));
+});
 $("typed-form").addEventListener("submit", ev => {
   ev.preventDefault();
   const text = $("typed-input").value.trim();
