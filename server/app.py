@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -85,6 +86,23 @@ def row_to_json(row):
     }
 
 
+MAX_BODY_BYTES = 16384  # reject larger write bodies; demo fields cap at ~1KB total
+POSTS_PER_MIN_PER_IP = 30  # demo abuse throttle, reduces spam risk (not a hard cap on traffic)
+_rate_lock = threading.Lock()
+_rate_state = {}  # client ip -> [window_start_epoch, count]
+
+
+def rate_limit_allows(ip):
+    now = time.time()
+    with _rate_lock:
+        start, count = _rate_state.get(ip, (now, 0))
+        if now - start >= 60:
+            start, count = now, 0
+        count += 1
+        _rate_state[ip] = (start, count)
+    return count <= POSTS_PER_MIN_PER_IP
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "JanAwazDemo/1.0"
 
@@ -150,8 +168,17 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path != "/api/complaints":
             self.send_error(404)
             return
+        if not rate_limit_allows(self.client_address[0]):
+            self._send_json({"error": "rate_limited", "demo": True}, status=429)
+            return
         try:
             length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length < 0 or length > MAX_BODY_BYTES:
+            self._send_json({"error": "body_too_large", "demo": True}, status=413)
+            return
+        try:
             payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
         except (ValueError, json.JSONDecodeError):
             self._send_json({"error": "bad_json", "demo": True}, status=400)
