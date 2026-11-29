@@ -8,20 +8,44 @@
 </head>
 <body>
 <header>
-  <h1 id="app-title">JanAwaz</h1>
-  <p class="tagline" id="tagline"></p>
+  <div class="header-inner">
+    <div>
+      <h1 id="app-title">JanAwaz</h1>
+      <p class="tagline" id="tagline"></p>
+    </div>
+    <div class="lang-wrap">
+      <label class="lang-label" for="lang" id="lang-label"></label>
+      <select id="lang">
+        <option value="hi">हिंदी</option>
+        <option value="mr">मराठी</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+  </div>
   <div class="demo-banner" id="demo-banner"></div>
   <p class="privacy-note" id="privacy-note"></p>
-  <label class="lang-label" for="lang" id="lang-label"></label>
-  <select id="lang">
-    <option value="hi">हिंदी</option>
-    <option value="mr">मराठी</option>
-    <option value="en">English</option>
-  </select>
 </header>
 
 <main>
-  <p id="status-line" class="status-line" role="status"></p>
+  <p id="status-line" class="visually-hidden" role="status"></p>
+
+  <ol id="progress" class="progress" aria-hidden="true">
+    <li data-field="description" id="pg-problem"></li>
+    <li data-field="category" id="pg-category"></li>
+    <li data-field="location" id="pg-place"></li>
+    <li data-field="duration" id="pg-duration"></li>
+  </ol>
+
+  <div id="thread" class="thread" aria-live="polite"></div>
+
+  <div id="quick" class="quick">
+    <p id="quick-intro" class="quick-intro"></p>
+    <div class="row">
+      <button class="chip" type="button" data-seed="water"></button>
+      <button class="chip" type="button" data-seed="street_light"></button>
+      <button class="chip" type="button" data-seed="sanitation"></button>
+    </div>
+  </div>
 
   <button id="mic-btn" class="mic-btn" type="button" aria-label="speak">
     <svg id="mic-icon" viewBox="0 0 24 24" width="56" height="56" aria-hidden="true">
@@ -31,20 +55,22 @@
       <line x1="8" y1="22" x2="16" y2="22" stroke="#0b3d91" stroke-width="2" stroke-linecap="round"/>
     </svg>
   </button>
-  <p id="heard" class="heard"></p>
 
   <div class="row">
     <button id="type-toggle" class="secondary" type="button"></button>
     <button id="status-btn" class="secondary" type="button"></button>
+    <button id="mine-btn" class="secondary" type="button"></button>
   </div>
 
   <form id="typed-form" class="hidden" autocomplete="off">
     <label id="typed-label" for="typed-input"></label>
-    <input id="typed-input" type="text">
-    <button id="typed-send" type="submit"></button>
+    <div class="typed-row">
+      <input id="typed-input" type="text">
+      <button id="typed-send" type="submit"></button>
+    </div>
   </form>
 
-  <section id="confirm-panel" class="hidden">
+  <section id="confirm-panel" class="card hidden">
     <h2 id="confirm-heading"></h2>
     <dl id="summary"></dl>
     <div class="row">
@@ -53,15 +79,23 @@
     </div>
   </section>
 
-  <section id="result-panel" class="hidden">
+  <section id="result-panel" class="card hidden">
     <h2 id="result-heading"></h2>
-    <p id="result-ref" class="ref"></p>
+    <div class="ref-row">
+      <p id="result-ref" class="ref"></p>
+      <button id="copy-ref" class="secondary small" type="button"></button>
+    </div>
     <p id="result-note" class="demo-note"></p>
   </section>
 
-  <section id="track-panel" class="hidden">
+  <section id="track-panel" class="card hidden">
     <h2 id="track-heading"></h2>
     <p id="track-status"></p>
+  </section>
+
+  <section id="mine-panel" class="card hidden">
+    <h2 id="mine-heading"></h2>
+    <ul id="mine-list" class="mine-list"></ul>
   </section>
 </main>
 
